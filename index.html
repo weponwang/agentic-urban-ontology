@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>智能体城市本体模型图谱 Agentic Urban Ontology</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Microsoft YaHei','PingFang SC',Arial,sans-serif;background:#0a0e27;overflow:hidden;color:#e0e0e0}
+.container{display:flex;height:100vh}
+.sidebar{width:340px;background:rgba(15,20,50,0.98);overflow-y:auto;box-shadow:2px 0 20px rgba(0,0,0,0.5);border-right:1px solid rgba(100,126,234,0.2);z-index:10;flex-shrink:0}
+.sidebar::-webkit-scrollbar{width:4px}
+.sidebar::-webkit-scrollbar-track{background:transparent}
+.sidebar::-webkit-scrollbar-thumb{background:rgba(100,126,234,0.3);border-radius:2px}
+.sidebar-header{padding:20px;background:linear-gradient(135deg,rgba(100,126,234,0.15),rgba(118,75,162,0.15));border-bottom:1px solid rgba(100,126,234,0.2);position:sticky;top:0;z-index:1;backdrop-filter:blur(10px)}
+.sidebar-header h1{color:#fff;font-size:16px;margin-bottom:4px}
+.sidebar-header p{color:rgba(255,255,255,0.45);font-size:11px;line-height:1.5}
+.search-box{margin:12px 20px;position:relative}
+.search-box input{width:100%;padding:10px 14px 10px 36px;background:rgba(255,255,255,0.06);border:1px solid rgba(100,126,234,0.2);border-radius:8px;color:#fff;font-size:13px;outline:none;transition:all 0.3s}
+.search-box input:focus{border-color:rgba(100,126,234,0.6);background:rgba(255,255,255,0.1)}
+.search-box::before{content:'🔍';position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:14px;opacity:0.5}
+.stats-bar{display:flex;gap:8px;padding:12px 20px;border-bottom:1px solid rgba(100,126,234,0.1)}
+.stat-item{flex:1;text-align:center;padding:8px;background:rgba(255,255,255,0.03);border-radius:6px}
+.stat-item .num{font-size:20px;font-weight:bold;color:#667eea}
+.stat-item .label{font-size:10px;color:rgba(255,255,255,0.4);margin-top:2px}
+.layer-section{border-bottom:1px solid rgba(100,126,234,0.08)}
+.layer-title{display:flex;align-items:center;gap:10px;font-weight:600;font-size:12px;color:#ccc;cursor:pointer;padding:10px 20px;transition:all 0.2s;user-select:none}
+.layer-title:hover{background:rgba(100,126,234,0.08)}
+.layer-title .icon{font-size:15px}
+.layer-title .badge{margin-left:auto;background:rgba(100,126,234,0.15);color:#667eea;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:normal}
+.layer-title .arrow{transition:transform 0.3s;font-size:10px;color:rgba(255,255,255,0.3)}
+.layer-title.open .arrow{transform:rotate(90deg)}
+.entity-list{max-height:0;overflow:hidden;transition:max-height 0.4s ease;background:rgba(0,0,0,0.15)}
+.entity-list.active{max-height:3000px}
+.entity-item{padding:5px 20px 5px 48px;cursor:pointer;font-size:11px;transition:all 0.2s;display:flex;align-items:center;gap:8px;color:rgba(255,255,255,0.6)}
+.entity-item:hover{background:rgba(100,126,234,0.1);color:#fff}
+.entity-item .dot{width:5px;height:5px;border-radius:50%;flex-shrink:0}
+.main-canvas{flex:1;position:relative}
+.controls{position:absolute;top:16px;right:16px;display:flex;flex-direction:column;gap:5px;z-index:5}
+.control-btn{padding:8px 14px;border:1px solid rgba(100,126,234,0.3);background:rgba(15,20,50,0.9);color:#ccc;border-radius:8px;cursor:pointer;font-size:11px;transition:all 0.2s;backdrop-filter:blur(10px);white-space:nowrap}
+.control-btn:hover{background:rgba(100,126,234,0.2);border-color:rgba(100,126,234,0.6);color:#fff}
+.control-btn.active{background:rgba(100,126,234,0.3);border-color:#667eea;color:#fff}
+.layer-filter{position:absolute;top:16px;left:16px;display:flex;flex-wrap:wrap;gap:5px;z-index:5;max-width:calc(100% - 180px)}
+.filter-chip{padding:5px 10px;border-radius:16px;font-size:10px;cursor:pointer;border:1px solid rgba(255,255,255,0.15);background:rgba(15,20,50,0.85);color:rgba(255,255,255,0.7);transition:all 0.2s;backdrop-filter:blur(10px)}
+.filter-chip:hover{border-color:rgba(255,255,255,0.3)}
+.filter-chip.active{color:#fff;border-color:currentColor}
+.info-panel{position:absolute;bottom:16px;left:16px;right:16px;background:rgba(15,20,50,0.95);padding:16px;border-radius:12px;border:1px solid rgba(100,126,234,0.2);box-shadow:0 10px 40px rgba(0,0,0,0.5);max-height:220px;overflow-y:auto;display:none;backdrop-filter:blur(10px)}
+.info-panel.active{display:block}
+.info-panel h3{color:#667eea;margin-bottom:8px;font-size:15px;display:flex;align-items:center;gap:8px}
+.info-panel .close-btn{margin-left:auto;cursor:pointer;color:rgba(255,255,255,0.4);font-size:18px}
+.info-panel .close-btn:hover{color:#fff}
+.info-panel p{margin:3px 0;font-size:12px;color:rgba(255,255,255,0.7);line-height:1.6}
+.info-panel .tag{display:inline-block;padding:2px 10px;border-radius:10px;font-size:10px;margin-right:6px}
+.info-panel .relations-list{margin-top:6px;display:flex;flex-wrap:wrap;gap:3px}
+.info-panel .rel-tag{padding:2px 8px;background:rgba(255,255,255,0.05);border-radius:4px;font-size:10px;color:rgba(255,255,255,0.6)}
+svg{width:100%;height:100%}
+.link{fill:none}
+.link-label{font-size:8px;fill:rgba(255,255,255,0.3);pointer-events:none}
+.node circle{cursor:pointer;stroke-width:2px;transition:r 0.2s}
+.node text{font-size:10px;pointer-events:none;fill:rgba(255,255,255,0.85);font-weight:500}
+.tooltip{position:absolute;padding:8px 14px;background:rgba(15,20,50,0.95);border:1px solid rgba(100,126,234,0.3);border-radius:8px;font-size:11px;color:#fff;pointer-events:none;display:none;z-index:100;max-width:300px;backdrop-filter:blur(10px);line-height:1.5}
+@keyframes pulse{0%{stroke-opacity:1}50%{stroke-opacity:0.3}100%{stroke-opacity:1}}
+</style>
+</head>
+<body>
+<div class="container">
+<div class="sidebar" id="sidebar"></div>
+<div class="main-canvas">
+<div class="layer-filter" id="layer-filter"></div>
+<div class="controls">
+<button class="control-btn" onclick="resetGraph()">⟳ 重置</button>
+<button class="control-btn" onclick="togglePhysics()" id="physics-btn">⏸ 力场</button>
+<button class="control-btn" onclick="toggleLabels()" id="label-btn">🏷 标签</button>
+<button class="control-btn" onclick="exportData()">📦 导出</button>
+</div>
+<svg id="graph"></svg>
+<div id="info-panel" class="info-panel"></div>
+<div id="tooltip" class="tooltip"></div>
+</div>
+</div>
+<script>
+const D={nodes:[
+// ★ 核心本体 (AEI三元组: Agent-Environment-Interaction)
+{id:'auo_core',name:'城市本体',layer:'core',sub:'元模型',description:'智能体城市本体模型(AUO)：以"智能体—环境—交互"三元组为元模型，描述城市中所有自主实体(人类/机器/数字/组织)与城市环境的关系本体。'},
+{id:'agent_meta',name:'智能体',layer:'core',sub:'元概念',description:'城市中具有感知、决策、行动能力的自主实体的抽象基类，包括人类智能体、具身智能体、数字智能体和组织智能体四大类。'},
+{id:'env_meta',name:'城市环境',layer:'core',sub:'元概念',description:'智能体活动的物理空间、信息空间和社会空间的统一抽象，由物理基础设施、感知网络、数据平台和建筑空间构成。'},
+{id:'interact_meta',name:'交互协议',layer:'core',sub:'元概念',description:'智能体之间及智能体与环境之间的交互规则和接口规范，涵盖人-机、机-机、机-环、人-人四类交互模式。'},
+{id:'adapt_meta',name:'适应演化',layer:'core',sub:'元概念',description:'城市系统在智能体涌现下的自适应机制：空间适应、制度适应、认知适应和时间适应四个维度的协同演化。'},
+// ★ 人类智能体层
+{id:'citizen',name:'市民',layer:'human',sub:'个体智能体',description:'城市常住居民，城市本体的核心服务对象和参与主体'},
+{id:'family',name:'家庭单元',layer:'human',sub:'个体智能体',description:'家庭户，最小社会组织单元，含成员关系、住址、财产等'},
+{id:'visitor',name:'游客访客',layer:'human',sub:'个体智能体',description:'旅游观光、商务出差的非常住流动人口'},
+{id:'elderly',name:'老年人群',layer:'human',sub:'脆弱群体',description:'需无障碍设施的群体，其空间需求与机器人通行需求高度同构'},
+{id:'disabled',name:'残障人士',layer:'human',sub:'脆弱群体',description:'轮椅/视障人士的空间需求是通用无障碍设计的重要参照'},
+{id:'children',name:'儿童',layer:'human',sub:'脆弱群体',description:'行人检测须对儿童有更高识别精度和安全裕度'},
+{id:'driver',name:'驾驶者',layer:'human',sub:'交通参与者',description:'人机混行过渡期需理解自动驾驶行为模式的人类驾驶员'},
+{id:'planner',name:'规划师',layer:'human',sub:'专业智能体',description:'从"为人设计"升级为"为多智能体共存设计"的城市规划专业者'},
+{id:'policymaker',name:'政策制定者',layer:'human',sub:'专业智能体',description:'制定智能体行为规范、路权分配、数据治理等制度的决策者'},
+{id:'developer',name:'开发者',layer:'human',sub:'专业智能体',description:'智能体系统的设计者、开发者和运维人员'},
+// ★ 具身智能体层
+{id:'service_robot',name:'服务机器人',layer:'embodied',sub:'室内智能体(点)',description:'空间生态位"点"，室内微观空间：配送、清洁、安防、医疗、养老陪护'},
+{id:'delivery_robot',name:'配送机器人',layer:'embodied',sub:'室内智能体(点)',description:'楼宇/园区自主配送，需电梯API、无障碍通道、充电基站'},
+{id:'cleaning_robot',name:'清洁机器人',layer:'embodied',sub:'室内智能体(点)',description:'大型公共空间自动清洁，需平整地面和充电补给站'},
+{id:'security_robot',name:'安防巡逻机器人',layer:'embodied',sub:'室内智能体(点)',description:'自主巡逻安防，配备视觉感知和异常检测能力'},
+{id:'medical_robot',name:'医疗辅助机器人',layer:'embodied',sub:'室内智能体(点)',description:'手术辅助、药品配送、康复训练，需洁净空间'},
+{id:'elderly_robot',name:'养老陪护机器人',layer:'embodied',sub:'室内智能体(点)',description:'起居辅助和健康监测，体现"通用无障碍设计"'},
+{id:'auto_vehicle',name:'自动驾驶车辆',layer:'embodied',sub:'地面智能体(线)',description:'空间生态位"线"，地面道路网络：L4/L5级轿车、公交、货车'},
+{id:'robo_taxi',name:'Robotaxi',layer:'embodied',sub:'地面智能体(线)',description:'L4自动出租(萝卜快跑/Waymo)，需专用上下客区、V2X、高精地图'},
+{id:'auto_bus',name:'自动驾驶公交',layer:'embodied',sub:'地面智能体(线)',description:'固定线路无人公交，需专用车道和智能站台'},
+{id:'auto_truck',name:'无人货运车',layer:'embodied',sub:'地面智能体(线)',description:'末端/干线无人卡车，需专用装卸区和夜间通行时段'},
+{id:'auto_sweeper',name:'无人环卫车',layer:'embodied',sub:'地面智能体(线)',description:'自动清扫/洒水车，凌晨低峰运营，需分时路权'},
+{id:'uav_agent',name:'低空飞行器',layer:'embodied',sub:'低空智能体(面/体)',description:'空间生态位"面/体"，120m以下低空：货运无人机、eVTOL、巡检'},
+{id:'cargo_drone',name:'货运无人机',layer:'embodied',sub:'低空智能体(面/体)',description:'末端配送(美团/顺丰丰翼)，需起降平台和飞行廊道'},
+{id:'evtol',name:'eVTOL飞行器',layer:'embodied',sub:'低空智能体(面/体)',description:'电动垂直起降(UAM)，需vertiport网络和UTM空管'},
+{id:'patrol_drone',name:'巡检无人机',layer:'embodied',sub:'低空智能体(面/体)',description:'基础设施巡检和应急侦察，需自动机巢和飞行航线'},
+{id:'firefight_drone',name:'消防救援无人机',layer:'embodied',sub:'低空智能体(面/体)',description:'高层消防和物资投送，需应急起降通道'},
+// ★ 数字智能体层
+{id:'city_brain',name:'城市大脑',layer:'digital',sub:'平台智能体',description:'城市运行管理中心(IOC)，跨部门协同指挥调度平台级数字智能体'},
+{id:'ai_engine',name:'AI决策引擎',layer:'digital',sub:'认知智能体',description:'深度学习、强化学习等AI模型训练与推理的核心计算智能体'},
+{id:'digital_twin',name:'数字孪生',layer:'digital',sub:'镜像智能体',description:'城市三维数字孪生体，实时映射物理城市运行状态的虚拟智能体'},
+{id:'llm_agent',name:'大模型智能体',layer:'digital',sub:'认知智能体',description:'基于LLM的城市智能体：规划推理、多模态理解、自主决策和工具调用'},
+{id:'prediction',name:'预测预警体',layer:'digital',sub:'分析智能体',description:'交通拥堵预测、灾害预警、疫情分析、设施故障预测'},
+{id:'optimization',name:'优化调度体',layer:'digital',sub:'分析智能体',description:'信号优化、能源调度、应急资源分配、路线优化'},
+{id:'swarm_intel',name:'群体智能体',layer:'digital',sub:'协调智能体',description:'大规模机器人/无人机群体调度：任务分配、编队控制、涌现决策'},
+{id:'sim_agent',name:'仿真测试体',layer:'digital',sub:'验证智能体',description:'数字化仿真测试：场景生成、对抗测试和安全验证'},
+{id:'safety_mon',name:'安全监控体',layer:'digital',sub:'监控智能体',description:'实时运行安全：异常检测、紧急制动、远程接管'},
+{id:'chatbot',name:'对话智能体',layer:'digital',sub:'交互智能体',description:'大模型驱动的政务问答、市民诉求受理、城市知识问答'},
+{id:'rec_agent',name:'推荐智能体',layer:'digital',sub:'交互智能体',description:'个性化城市服务推荐：出行路线、就医导引、文旅推荐'},
+// ★ 组织智能体层
+{id:'gov_dept',name:'政府部门',layer:'institutional',sub:'行政组织',description:'市/区/街道各级政府部门，城市治理决策与执行的组织智能体'},
+{id:'enterprise',name:'企业法人',layer:'institutional',sub:'市场组织',description:'注册企业、个体工商户，城市经济活动的核心市场主体'},
+{id:'community_org',name:'社区组织',layer:'institutional',sub:'基层组织',description:'居委会、业委会、志愿者团队、社区社会组织'},
+{id:'ngo',name:'社会机构',layer:'institutional',sub:'社会组织',description:'行业协会、基金会、NGO、科研院所、媒体'},
+{id:'platform_co',name:'平台企业',layer:'institutional',sub:'平台组织',description:'智慧城市平台运营商：数据平台、出行平台、物流平台等'},
+{id:'standards_org',name:'标准化组织',layer:'institutional',sub:'规范组织',description:'IEC/ISO/国标委等，制定智能体互操作标准和城市本体规范(如IEC 63476)'},
+// ★ 物理基础设施层
+{id:'road',name:'道路网络',layer:'physical',sub:'交通设施',description:'城市道路、高速公路、桥梁、隧道、立交枢纽等路面交通基础设施'},
+{id:'rail',name:'轨道交通',layer:'physical',sub:'交通设施',description:'地铁、城际铁路、有轨电车、磁悬浮等轨道交通系统及站点'},
+{id:'bus_hub',name:'公交枢纽',layer:'physical',sub:'交通设施',description:'公交车站、换乘中心、BRT快速公交系统'},
+{id:'parking',name:'停车设施',layer:'physical',sub:'交通设施',description:'地面停车场、地下车库、立体停车楼、路侧停车位'},
+{id:'power_grid',name:'电力网络',layer:'physical',sub:'能源设施',description:'发电站、变电站、输配电线路、智能电网'},
+{id:'gas_net',name:'燃气管网',layer:'physical',sub:'能源设施',description:'天然气管道、调压站、LNG储配站'},
+{id:'new_energy',name:'新能源设施',layer:'physical',sub:'能源设施',description:'光伏发电、风力发电、储能电站、充电桩网络'},
+{id:'water_supply',name:'供水系统',layer:'physical',sub:'市政管网',description:'水厂、配水管网、加压泵站、水质监测点'},
+{id:'drainage',name:'排水系统',layer:'physical',sub:'市政管网',description:'雨水管网、污水管网、排水泵站、防涝设施'},
+{id:'waste',name:'环卫设施',layer:'physical',sub:'市政管网',description:'垃圾转运站、焚烧发电厂、填埋场、回收站'},
+{id:'telecom',name:'通信网络',layer:'physical',sub:'信息基础',description:'5G基站、光纤网络、数据中心机房、卫星通信'},
+{id:'edge_node',name:'边缘计算节点',layer:'physical',sub:'信息基础',description:'部署于路侧/楼宇的MEC节点，为智能体提供低延迟本地推理'},
+{id:'residence',name:'住宅建筑',layer:'physical',sub:'建筑空间',description:'居民住宅小区、公寓楼、保障房、人才公寓'},
+{id:'commercial',name:'商业建筑',layer:'physical',sub:'建筑空间',description:'写字楼、商场、酒店、会展中心'},
+{id:'industrial',name:'工业园区',layer:'physical',sub:'建筑空间',description:'产业园、科技园、工厂、物流仓储'},
+{id:'green_space',name:'绿地公园',layer:'physical',sub:'生态空间',description:'城市公园、绿化带、湿地公园、生态廊道'},
+{id:'waterfront',name:'滨水空间',layer:'physical',sub:'生态空间',description:'河流、湖泊、滨江步道、亲水平台'},
+// ★ 感知网络层
+{id:'env_sensor',name:'环境传感器',layer:'sensor',sub:'环境感知',description:'空气质量、温湿度、噪声、PM2.5、水质等监测传感器'},
+{id:'traffic_sensor',name:'交通传感器',layer:'sensor',sub:'交通感知',description:'地磁检测器、雷达测速、流量计数器、ETC设备'},
+{id:'video_monitor',name:'视频监控',layer:'sensor',sub:'视觉感知',description:'高清摄像头、AI视觉分析、人脸识别、车牌识别'},
+{id:'smart_meter',name:'智能表计',layer:'sensor',sub:'能耗感知',description:'智能电表、水表、燃气表，远程抄表及能耗监测'},
+{id:'lidar_sys',name:'激光雷达',layer:'sensor',sub:'空间感知',description:'通过激光点云构建三维环境模型，服务于具身智能体导航'},
+{id:'v2x_comm',name:'V2X通信',layer:'sensor',sub:'协同感知',description:'V2V/V2I/V2P/V2N车对万物通信，实现智能体间实时协同'},
+{id:'iot_net',name:'城市物联网',layer:'sensor',sub:'泛在感知',description:'全域物联网络为所有智能体提供环境先验知识'},
+{id:'hd_map',name:'高精地图',layer:'sensor',sub:'空间认知',description:'厘米级城市三维地图含语义信息，智能体共享空间认知底座'},
+// ★ 数据平台层
+{id:'data_hub',name:'城市数据中台',layer:'data',sub:'数据治理',description:'多源数据汇聚、清洗、治理、共享的统一平台'},
+{id:'spatiotemporal',name:'时空数据库',layer:'data',sub:'数据存储',description:'GIS地理信息、遥感影像、时序数据存储与索引'},
+{id:'kg_engine',name:'知识图谱引擎',layer:'data',sub:'知识管理',description:'城市本体建模、实体关系抽取、知识推理与语义查询'},
+{id:'cloud_platform',name:'城市云平台',layer:'data',sub:'计算资源',description:'云计算IaaS/PaaS、弹性计算、容器编排、微服务'},
+{id:'blockchain',name:'区块链平台',layer:'data',sub:'可信计算',description:'数据确权、电子存证、智能合约、可信数据交换'},
+{id:'data_open',name:'开放数据门户',layer:'data',sub:'数据开放',description:'政府数据开放平台、API网关、数据目录与订阅服务'},
+// ★ 城市服务层
+{id:'healthcare',name:'医疗健康',layer:'service',sub:'民生服务',description:'医院、社区卫生中心、远程问诊、健康档案'},
+{id:'education',name:'教育服务',layer:'service',sub:'民生服务',description:'中小学、高校、在线教育、终身学习平台'},
+{id:'elderly_care',name:'养老服务',layer:'service',sub:'民生服务',description:'居家养老、社区日照、养老机构、智能健康监护'},
+{id:'culture',name:'文化旅游',layer:'service',sub:'文体服务',description:'博物馆、图书馆、旅游景区、文化遗产保护'},
+{id:'traffic_mgmt',name:'交通管理',layer:'service',sub:'治理服务',description:'智能交通信号控制、拥堵疏导、停车诱导、公交调度'},
+{id:'emergency',name:'应急管理',layer:'service',sub:'治理服务',description:'自然灾害、公共卫生、安全事故应急响应与指挥'},
+{id:'eco_monitor',name:'生态环保',layer:'service',sub:'治理服务',description:'环境质量监控、污染源追踪、碳排放管理'},
+{id:'public_safety',name:'公共安全',layer:'service',sub:'治理服务',description:'社会治安防控、消防监管、食品药品安全'},
+{id:'gov_service',name:'政务服务',layer:'service',sub:'保障服务',description:'行政审批、证照办理、一网通办、政务公开'},
+// ★ 交互协议层
+{id:'hmi_proto',name:'人-机交互',layer:'protocol',sub:'人机接口',description:'人类与具身/数字智能体的交互协议：语音、手势、AR/VR、触屏、脑机接口'},
+{id:'m2m_proto',name:'机-机协同',layer:'protocol',sub:'机机接口',description:'智能体间协同通信：V2X、ROS2、DDS、MQTT等机器对机器协议'},
+{id:'m2e_proto',name:'机-环感知',layer:'protocol',sub:'环境接口',description:'智能体与环境交互：传感器数据、地图更新、空间语义标注'},
+{id:'h2h_proto',name:'人-人协作',layer:'protocol',sub:'社会接口',description:'通过数字平台的人际协作：社交网络、协同办公、社区治理'},
+{id:'api_gateway',name:'API网关',layer:'protocol',sub:'技术标准',description:'统一API网关：RESTful/gRPC/GraphQL接口标准化，实现智能体互操作'},
+{id:'ontology_std',name:'本体标准',layer:'protocol',sub:'技术标准',description:'IEC 63476等智慧城市本体标准，定义城市实体、关系和语义的互操作规范'},
+{id:'mobile_app',name:'市民APP',layer:'protocol',sub:'人机界面',description:'城市服务超级APP，市民与城市数字智能体的主要触点'},
+{id:'smart_screen',name:'智慧大屏',layer:'protocol',sub:'人机界面',description:'城市运行大屏、社区信息屏，组织智能体的可视化界面'},
+// ★ 适应演化层
+{id:'adapt_space',name:'空间适应',layer:'adaptation',sub:'空间维度',description:'城市物理空间为多类智能体共存而进行的主动重构'},
+{id:'dedicated_lane',name:'专用车道',layer:'adaptation',sub:'空间维度',description:'三级自动驾驶道路：完全无人道/人机混行道/人车分离道'},
+{id:'airspace_mgmt',name:'空域分层',layer:'adaptation',sub:'空间维度',description:'0-50m近地配送/50-120m通勤/120-300m区域连接的垂直空间分层'},
+{id:'vertiport',name:'起降平台',layer:'adaptation',sub:'空间维度',description:'vertiport/vertipad，布设于屋顶、枢纽和社区节点'},
+{id:'universal_design',name:'通用无障碍',layer:'adaptation',sub:'空间维度',description:'机器人与弱势群体需求同构：平整地面、缓坡、宽走廊、电梯API'},
+{id:'robot_station',name:'智能体基站',layer:'adaptation',sub:'空间维度',description:'充电、维护、数据同步的智能体物理服务站'},
+{id:'adapt_inst',name:'制度适应',layer:'adaptation',sub:'制度维度',description:'智能体行为规范、权责分配、数据治理的制度体系重构'},
+{id:'machine_rights',name:'智能体路权',layer:'adaptation',sub:'制度维度',description:'自动驾驶/机器人/无人机法定通行权与优先级体系'},
+{id:'airspace_rights',name:'低空使用权',layer:'adaptation',sub:'制度维度',description:'城市低空空域使用权在人类活动、无人机运营间的分配'},
+{id:'data_governance',name:'数据治理权',layer:'adaptation',sub:'制度维度',description:'智能体采集数据的所有权、隐私保护、跨域共享规则'},
+{id:'liability_framework',name:'责任框架',layer:'adaptation',sub:'制度维度',description:'智能体造成损害时的责任划分：开发者/运营商/用户/保险'},
+{id:'adapt_cog',name:'认知适应',layer:'adaptation',sub:'认知维度',description:'双重认知友好：人理解信任智能体 + 智能体理解城市环境'},
+{id:'human_trust',name:'人类信任建立',layer:'adaptation',sub:'认知维度',description:'标识系统、行为可预测性、透明度设计，促进市民理解接受智能体'},
+{id:'machine_readable',name:'城市可读性',layer:'adaptation',sub:'认知维度',description:'标准化标识、语义地图、数字门牌，提升智能体对城市环境的理解'},
+{id:'algo_fairness',name:'算法公平',layer:'adaptation',sub:'认知维度',description:'防止AI智能体在城市空间中产生系统性歧视'},
+{id:'adapt_time',name:'时间适应',layer:'adaptation',sub:'时间维度',description:'7x24运营打破昼夜节律，催生"不打烊城市"'},
+{id:'timeshare',name:'分时共享',layer:'adaptation',sub:'时间维度',description:'白天人类主导、夜间"机器时段"，分时段动态路权分配'},
+{id:'peak_valley',name:'峰谷调度',layer:'adaptation',sub:'时间维度',description:'错峰调度减少人机冲突和能源峰值负荷'},
+// ★ 实践案例层
+{id:'case_wecityx',name:'WeCityX腾讯',layer:'practice',sub:'国内案例',description:'深圳前海：三级自动驾驶道路、机器人友好导则、多智能体共存示范'},
+{id:'case_woven',name:'丰田Woven City',layer:'practice',sub:'国际案例',description:'日本静冈：道路分自动驾驶专用/步行/地下物流三层的未来城市'},
+{id:'case_shenzhen',name:'深圳低空经济',layer:'practice',sub:'国内案例',description:'首个低空示范城市：美团无人机/亿航eVTOL/空域分层管理'},
+{id:'case_xiongan',name:'雄安新区CIM',layer:'practice',sub:'国内案例',description:'CIM平台：地上地下全域数字化，多智能体运行的数字底座'},
+{id:'case_singapore',name:'新加坡智能国',layer:'practice',sub:'国际案例',description:'Smart Nation：one-north L4公交/数字孪生/全域感知网络'},
+{id:'case_barcelona',name:'巴塞罗那超级街区',layer:'practice',sub:'国际案例',description:'Superblock：重新分配道路空间权，行人优先+低速智能体融入'},
+{id:'case_helsinki',name:'赫尔辛基MaaS',layer:'practice',sub:'国际案例',description:'Mobility-as-a-Service：多模式智能出行服务整合，Whim平台'}
+],links:[
+// ═══ 核心三元组 ═══
+{source:'auo_core',target:'agent_meta',relation:'包含智能体',type:'core'},
+{source:'auo_core',target:'env_meta',relation:'包含环境',type:'core'},
+{source:'auo_core',target:'interact_meta',relation:'包含交互',type:'core'},
+{source:'auo_core',target:'adapt_meta',relation:'驱动演化',type:'core'},
+{source:'agent_meta',target:'citizen',relation:'人类智能体',type:'core'},
+{source:'agent_meta',target:'service_robot',relation:'具身智能体',type:'core'},
+{source:'agent_meta',target:'auto_vehicle',relation:'具身智能体',type:'core'},
+{source:'agent_meta',target:'uav_agent',relation:'具身智能体',type:'core'},
+{source:'agent_meta',target:'city_brain',relation:'数字智能体',type:'core'},
+{source:'agent_meta',target:'llm_agent',relation:'数字智能体',type:'core'},
+{source:'agent_meta',target:'gov_dept',relation:'组织智能体',type:'core'},
+{source:'env_meta',target:'road',relation:'物理环境',type:'core'},
+{source:'env_meta',target:'residence',relation:'建筑环境',type:'core'},
+{source:'env_meta',target:'data_hub',relation:'信息环境',type:'core'},
+{source:'interact_meta',target:'hmi_proto',relation:'人机交互',type:'core'},
+{source:'interact_meta',target:'m2m_proto',relation:'机机协同',type:'core'},
+{source:'interact_meta',target:'m2e_proto',relation:'机环感知',type:'core'},
+{source:'adapt_meta',target:'adapt_space',relation:'空间维度',type:'core'},
+{source:'adapt_meta',target:'adapt_inst',relation:'制度维度',type:'core'},
+{source:'adapt_meta',target:'adapt_cog',relation:'认知维度',type:'core'},
+{source:'adapt_meta',target:'adapt_time',relation:'时间维度',type:'core'},
+// ═══ 人类智能体内部 ═══
+{source:'citizen',target:'family',relation:'组成',type:'structural'},
+{source:'citizen',target:'driver',relation:'角色',type:'structural'},
+{source:'citizen',target:'elderly',relation:'生命阶段',type:'structural'},
+{source:'citizen',target:'children',relation:'生命阶段',type:'structural'},
+{source:'planner',target:'policymaker',relation:'专业协同',type:'structural'},
+// ═══ 具身智能体内部 ═══
+{source:'service_robot',target:'delivery_robot',relation:'子类',type:'structural'},
+{source:'service_robot',target:'cleaning_robot',relation:'子类',type:'structural'},
+{source:'service_robot',target:'security_robot',relation:'子类',type:'structural'},
+{source:'service_robot',target:'medical_robot',relation:'子类',type:'structural'},
+{source:'service_robot',target:'elderly_robot',relation:'子类',type:'structural'},
+{source:'auto_vehicle',target:'robo_taxi',relation:'子类',type:'structural'},
+{source:'auto_vehicle',target:'auto_bus',relation:'子类',type:'structural'},
+{source:'auto_vehicle',target:'auto_truck',relation:'子类',type:'structural'},
+{source:'auto_vehicle',target:'auto_sweeper',relation:'子类',type:'structural'},
+{source:'uav_agent',target:'cargo_drone',relation:'子类',type:'structural'},
+{source:'uav_agent',target:'evtol',relation:'子类',type:'structural'},
+{source:'uav_agent',target:'patrol_drone',relation:'子类',type:'structural'},
+{source:'uav_agent',target:'firefight_drone',relation:'子类',type:'structural'},
+// ═══ 数字智能体内部 ═══
+{source:'city_brain',target:'prediction',relation:'调度',type:'manages'},
+{source:'city_brain',target:'optimization',relation:'调度',type:'manages'},
+{source:'ai_engine',target:'prediction',relation:'模型推理',type:'drives'},
+{source:'ai_engine',target:'optimization',relation:'决策优化',type:'drives'},
+{source:'llm_agent',target:'chatbot',relation:'驱动',type:'drives'},
+{source:'llm_agent',target:'rec_agent',relation:'驱动',type:'drives'},
+{source:'swarm_intel',target:'cargo_drone',relation:'编队调度',type:'drives'},
+{source:'sim_agent',target:'digital_twin',relation:'仿真验证',type:'drives'},
+{source:'safety_mon',target:'auto_vehicle',relation:'安全监控',type:'drives'},
+{source:'safety_mon',target:'uav_agent',relation:'飞行安全',type:'drives'},
+{source:'safety_mon',target:'service_robot',relation:'运行监控',type:'drives'},
+// ═══ 组织智能体 ═══
+{source:'gov_dept',target:'city_brain',relation:'主管运营',type:'manages'},
+{source:'platform_co',target:'data_hub',relation:'平台运营',type:'manages'},
+{source:'standards_org',target:'ontology_std',relation:'制定标准',type:'manages'},
+{source:'enterprise',target:'industrial',relation:'入驻经营',type:'uses'},
+{source:'ngo',target:'community_org',relation:'指导合作',type:'structural'},
+// ═══ 物理层内部 ═══
+{source:'road',target:'bus_hub',relation:'连接',type:'structural'},
+{source:'road',target:'parking',relation:'配套',type:'structural'},
+{source:'rail',target:'bus_hub',relation:'换乘接驳',type:'structural'},
+{source:'power_grid',target:'new_energy',relation:'并网接入',type:'structural'},
+{source:'water_supply',target:'drainage',relation:'水循环',type:'structural'},
+{source:'residence',target:'green_space',relation:'配套布局',type:'structural'},
+{source:'residence',target:'commercial',relation:'职住平衡',type:'structural'},
+{source:'telecom',target:'edge_node',relation:'边缘部署',type:'structural'},
+// ═══ 感知→物理 ═══
+{source:'env_sensor',target:'green_space',relation:'环境监测',type:'monitors'},
+{source:'traffic_sensor',target:'road',relation:'流量感知',type:'monitors'},
+{source:'video_monitor',target:'road',relation:'视频监控',type:'monitors'},
+{source:'video_monitor',target:'commercial',relation:'安防监控',type:'monitors'},
+{source:'smart_meter',target:'power_grid',relation:'能耗采集',type:'monitors'},
+{source:'smart_meter',target:'water_supply',relation:'水耗采集',type:'monitors'},
+{source:'lidar_sys',target:'auto_vehicle',relation:'环境建模',type:'senses'},
+{source:'lidar_sys',target:'service_robot',relation:'避障导航',type:'senses'},
+{source:'v2x_comm',target:'auto_vehicle',relation:'车路协同',type:'senses'},
+{source:'hd_map',target:'auto_vehicle',relation:'精确定位',type:'senses'},
+{source:'hd_map',target:'uav_agent',relation:'航线规划',type:'senses'},
+// ═══ 感知→数据 ═══
+{source:'env_sensor',target:'data_hub',relation:'数据上传',type:'dataflow'},
+{source:'traffic_sensor',target:'data_hub',relation:'数据上传',type:'dataflow'},
+{source:'video_monitor',target:'data_hub',relation:'视频流',type:'dataflow'},
+{source:'smart_meter',target:'data_hub',relation:'能耗数据',type:'dataflow'},
+{source:'iot_net',target:'data_hub',relation:'泛在汇聚',type:'dataflow'},
+// ═══ 数据层内部 ═══
+{source:'data_hub',target:'spatiotemporal',relation:'时空索引',type:'dataflow'},
+{source:'data_hub',target:'kg_engine',relation:'知识抽取',type:'dataflow'},
+{source:'data_hub',target:'cloud_platform',relation:'计算托管',type:'hosts'},
+{source:'data_hub',target:'blockchain',relation:'数据确权',type:'dataflow'},
+{source:'data_hub',target:'data_open',relation:'数据开放',type:'dataflow'},
+// ═══ 数据→数字智能体 ═══
+{source:'data_hub',target:'ai_engine',relation:'训练数据',type:'analyzes'},
+{source:'spatiotemporal',target:'digital_twin',relation:'空间建模',type:'analyzes'},
+{source:'kg_engine',target:'llm_agent',relation:'知识增强',type:'analyzes'},
+{source:'cloud_platform',target:'ai_engine',relation:'算力支撑',type:'hosts'},
+{source:'iot_net',target:'digital_twin',relation:'实时映射',type:'dataflow'},
+// ═══ 数字智能体→服务 ═══
+{source:'prediction',target:'traffic_mgmt',relation:'拥堵预测',type:'serves'},
+{source:'prediction',target:'emergency',relation:'灾害预警',type:'serves'},
+{source:'optimization',target:'traffic_mgmt',relation:'信号优化',type:'serves'},
+{source:'city_brain',target:'public_safety',relation:'安全管控',type:'manages'},
+{source:'city_brain',target:'emergency',relation:'应急调度',type:'manages'},
+{source:'city_brain',target:'eco_monitor',relation:'环境监管',type:'manages'},
+{source:'city_brain',target:'gov_service',relation:'政务协同',type:'serves'},
+{source:'digital_twin',target:'traffic_mgmt',relation:'态势仿真',type:'serves'},
+{source:'chatbot',target:'gov_service',relation:'智能客服',type:'serves'},
+{source:'rec_agent',target:'culture',relation:'文旅推荐',type:'serves'},
+// ═══ 服务→物理 ═══
+{source:'traffic_mgmt',target:'road',relation:'信号控制',type:'controls'},
+{source:'traffic_mgmt',target:'parking',relation:'停车诱导',type:'controls'},
+{source:'emergency',target:'power_grid',relation:'应急供电',type:'controls'},
+{source:'eco_monitor',target:'waste',relation:'环卫调度',type:'controls'},
+// ═══ 具身智能体→物理空间 ═══
+{source:'auto_vehicle',target:'road',relation:'活动空间',type:'spatial'},
+{source:'auto_bus',target:'bus_hub',relation:'智能站台',type:'spatial'},
+{source:'robo_taxi',target:'road',relation:'运营网络',type:'spatial'},
+{source:'service_robot',target:'residence',relation:'室内活动',type:'spatial'},
+{source:'service_robot',target:'commercial',relation:'商业服务',type:'spatial'},
+{source:'delivery_robot',target:'residence',relation:'最后100米',type:'spatial'},
+{source:'patrol_drone',target:'power_grid',relation:'电力巡检',type:'spatial'},
+{source:'patrol_drone',target:'waterfront',relation:'河道巡检',type:'spatial'},
+{source:'auto_sweeper',target:'road',relation:'道路清扫',type:'spatial'},
+{source:'firefight_drone',target:'commercial',relation:'高层消防',type:'spatial'},
+// ═══ 人类→服务/交互 ═══
+{source:'citizen',target:'healthcare',relation:'就医',type:'receives'},
+{source:'citizen',target:'education',relation:'就学',type:'receives'},
+{source:'citizen',target:'mobile_app',relation:'日常使用',type:'uses'},
+{source:'citizen',target:'chatbot',relation:'咨询对话',type:'uses'},
+{source:'family',target:'elderly_care',relation:'养老需求',type:'receives'},
+{source:'visitor',target:'culture',relation:'旅游消费',type:'receives'},
+{source:'gov_dept',target:'smart_screen',relation:'指挥调度',type:'uses'},
+{source:'enterprise',target:'data_open',relation:'数据调用',type:'uses'},
+// ═══ 人类↔具身智能体 ═══
+{source:'citizen',target:'robo_taxi',relation:'乘坐出行',type:'interaction'},
+{source:'citizen',target:'service_robot',relation:'被服务',type:'interaction'},
+{source:'elderly',target:'elderly_robot',relation:'陪护服务',type:'interaction'},
+{source:'elderly',target:'universal_design',relation:'需求同构',type:'interaction'},
+{source:'disabled',target:'universal_design',relation:'需求同构',type:'interaction'},
+{source:'driver',target:'auto_vehicle',relation:'人机混行',type:'interaction'},
+// ═══ 具身→数字智能体 ═══
+{source:'ai_engine',target:'auto_vehicle',relation:'决策驱动',type:'drives'},
+{source:'ai_engine',target:'service_robot',relation:'路径规划',type:'drives'},
+{source:'ai_engine',target:'uav_agent',relation:'航线优化',type:'drives'},
+{source:'edge_node',target:'auto_vehicle',relation:'本地推理',type:'drives'},
+{source:'edge_node',target:'service_robot',relation:'本地推理',type:'drives'},
+{source:'sim_agent',target:'auto_vehicle',relation:'安全测试',type:'drives'},
+// ═══ 具身→服务 ═══
+{source:'auto_sweeper',target:'eco_monitor',relation:'智能环卫',type:'serves'},
+{source:'security_robot',target:'public_safety',relation:'安防辅助',type:'serves'},
+{source:'medical_robot',target:'healthcare',relation:'医疗辅助',type:'serves'},
+{source:'elderly_robot',target:'elderly_care',relation:'智能养老',type:'serves'},
+{source:'patrol_drone',target:'eco_monitor',relation:'环境巡查',type:'serves'},
+{source:'firefight_drone',target:'emergency',relation:'消防救援',type:'serves'},
+// ═══ 交互协议 ═══
+{source:'hmi_proto',target:'mobile_app',relation:'触屏交互',type:'structural'},
+{source:'hmi_proto',target:'chatbot',relation:'对话交互',type:'structural'},
+{source:'hmi_proto',target:'smart_screen',relation:'可视交互',type:'structural'},
+{source:'m2m_proto',target:'v2x_comm',relation:'V2X通信',type:'structural'},
+{source:'m2m_proto',target:'swarm_intel',relation:'群体协同',type:'structural'},
+{source:'m2e_proto',target:'lidar_sys',relation:'环境感知',type:'structural'},
+{source:'m2e_proto',target:'hd_map',relation:'空间认知',type:'structural'},
+{source:'h2h_proto',target:'community_org',relation:'社区协作',type:'structural'},
+{source:'api_gateway',target:'data_open',relation:'接口标准',type:'structural'},
+{source:'ontology_std',target:'kg_engine',relation:'本体规范',type:'structural'},
+// ═══ 适应→物理空间 ═══
+{source:'adapt_space',target:'dedicated_lane',relation:'包含',type:'structural'},
+{source:'adapt_space',target:'airspace_mgmt',relation:'包含',type:'structural'},
+{source:'adapt_space',target:'vertiport',relation:'包含',type:'structural'},
+{source:'adapt_space',target:'universal_design',relation:'包含',type:'structural'},
+{source:'adapt_space',target:'robot_station',relation:'包含',type:'structural'},
+{source:'dedicated_lane',target:'road',relation:'道路改造',type:'spatial'},
+{source:'vertiport',target:'bus_hub',relation:'接驳换乘',type:'spatial'},
+{source:'universal_design',target:'residence',relation:'住宅改造',type:'spatial'},
+{source:'universal_design',target:'commercial',relation:'商业改造',type:'spatial'},
+{source:'robot_station',target:'residence',relation:'站点布设',type:'spatial'},
+// ═══ 适应→制度 ═══
+{source:'adapt_inst',target:'machine_rights',relation:'包含',type:'structural'},
+{source:'adapt_inst',target:'airspace_rights',relation:'包含',type:'structural'},
+{source:'adapt_inst',target:'data_governance',relation:'包含',type:'structural'},
+{source:'adapt_inst',target:'liability_framework',relation:'包含',type:'structural'},
+{source:'policymaker',target:'adapt_inst',relation:'制度制定',type:'manages'},
+{source:'planner',target:'adapt_space',relation:'规划实施',type:'manages'},
+// ═══ 适应→认知 ═══
+{source:'adapt_cog',target:'human_trust',relation:'包含',type:'structural'},
+{source:'adapt_cog',target:'machine_readable',relation:'包含',type:'structural'},
+{source:'adapt_cog',target:'algo_fairness',relation:'包含',type:'structural'},
+{source:'human_trust',target:'citizen',relation:'信任建设',type:'interaction'},
+{source:'machine_readable',target:'hd_map',relation:'空间语义',type:'senses'},
+{source:'algo_fairness',target:'ai_engine',relation:'公平约束',type:'controls'},
+// ═══ 适应→时间 ═══
+{source:'adapt_time',target:'timeshare',relation:'包含',type:'structural'},
+{source:'adapt_time',target:'peak_valley',relation:'包含',type:'structural'},
+{source:'auto_truck',target:'timeshare',relation:'夜间通行',type:'adaptation'},
+{source:'auto_sweeper',target:'timeshare',relation:'低峰作业',type:'adaptation'},
+// ═══ 案例验证 ═══
+{source:'case_wecityx',target:'dedicated_lane',relation:'三级道路',type:'validates'},
+{source:'case_wecityx',target:'universal_design',relation:'机器人导则',type:'validates'},
+{source:'case_woven',target:'dedicated_lane',relation:'道路分层',type:'validates'},
+{source:'case_shenzhen',target:'airspace_mgmt',relation:'低空试点',type:'validates'},
+{source:'case_shenzhen',target:'cargo_drone',relation:'无人配送',type:'validates'},
+{source:'case_xiongan',target:'digital_twin',relation:'CIM平台',type:'validates'},
+{source:'case_singapore',target:'robo_taxi',relation:'无人出租',type:'validates'},
+{source:'case_singapore',target:'digital_twin',relation:'数字孪生',type:'validates'},
+{source:'case_barcelona',target:'dedicated_lane',relation:'空间重分配',type:'validates'},
+{source:'case_helsinki',target:'rec_agent',relation:'MaaS整合',type:'validates'}
+]};
+
+const LC={
+core:{name:'核心本体',icon:'⭐',color:'#FFD700',desc:'AEI Meta-Model'},
+human:{name:'人类智能体',icon:'👤',color:'#FFC312',desc:'Human Agents'},
+embodied:{name:'具身智能体',icon:'🤖',color:'#E74C3C',desc:'Embodied Agents'},
+digital:{name:'数字智能体',icon:'🧠',color:'#A855F7',desc:'Digital Agents'},
+institutional:{name:'组织智能体',icon:'🏛️',color:'#2ED573',desc:'Institutional Agents'},
+physical:{name:'物理环境',icon:'🏗️',color:'#FF6B6B',desc:'Physical Environment'},
+sensor:{name:'感知网络',icon:'📡',color:'#FFA502',desc:'Sensor Network'},
+data:{name:'数据平台',icon:'💾',color:'#3742FA',desc:'Data Platform'},
+service:{name:'城市服务',icon:'🏥',color:'#1E90FF',desc:'Urban Services'},
+protocol:{name:'交互协议',icon:'🔗',color:'#FF6348',desc:'Interaction Protocols'},
+adaptation:{name:'适应演化',icon:'🔄',color:'#FF8C42',desc:'Adaptive Evolution'},
+practice:{name:'实践案例',icon:'🌍',color:'#F368E0',desc:'Practice Cases'}
+};
+const RC={core:'#FFD700',structural:'#555',adaptation:'#FF8C42',spatial:'#45B7D1',uses:'#2ED573',interaction:'#2ED573',manages:'#2ED573',serves:'#A855F7',validates:'#F368E0',senses:'#FFA502',dataflow:'#3742FA',drives:'#3742FA',monitors:'#FFA502',analyzes:'#A855F7',hosts:'#3742FA',controls:'#FF6B6B',supports:'#1E90FF',receives:'#1E90FF',joins:'#FFC312'};
+
+function renderSidebar(){
+const sb=document.getElementById('sidebar');
+const nc=D.nodes.length,lc=D.links.length,lyc=Object.keys(LC).length;
+let h=`<div class="sidebar-header"><h1>智能体城市本体模型图谱</h1><p>Agentic Urban Ontology · AEI三元组 · v4.0</p></div>
+<div class="search-box"><input type="text" id="si" placeholder="搜索实体..." oninput="searchNode(this.value)"></div>
+<div class="stats-bar"><div class="stat-item"><div class="num">${nc}</div><div class="label">实体</div></div><div class="stat-item"><div class="num">${lc}</div><div class="label">关系</div></div><div class="stat-item"><div class="num">${lyc}</div><div class="label">层级</div></div></div>`;
+for(const [k,c] of Object.entries(LC)){
+const ns=D.nodes.filter(n=>n.layer===k),ss=[...new Set(ns.map(n=>n.sub))];
+h+=`<div class="layer-section"><div class="layer-title" onclick="toggleLayer('${k}')" id="lt-${k}"><span class="icon">${c.icon}</span><span>${c.name}</span><span class="badge">${ns.length}</span><span class="arrow">▶</span></div><div id="${k}-list" class="entity-list">`;
+for(const s of ss){h+=`<div style="padding:4px 20px 2px 36px;font-size:9px;color:rgba(255,255,255,0.3);letter-spacing:1px">${s}</div>`;for(const n of ns.filter(n=>n.sub===s))h+=`<div class="entity-item" onclick="focusNode('${n.id}')" data-id="${n.id}"><span class="dot" style="background:${c.color}"></span><span>${n.name}</span></div>`;}
+h+=`</div></div>`;
+}
+sb.innerHTML=h;
+}
+function renderFilter(){
+const c=document.getElementById('layer-filter');
+let h=`<div class="filter-chip active" onclick="filterLayer('all')" data-layer="all" style="border-color:rgba(255,255,255,0.4)">全部</div>`;
+for(const [k,v] of Object.entries(LC))h+=`<div class="filter-chip active" onclick="filterLayer('${k}')" data-layer="${k}" style="color:${v.color};border-color:${v.color}">${v.icon} ${v.name}</div>`;
+c.innerHTML=h;
+}
+
+const W=window.innerWidth-340,H=window.innerHeight;
+let showLL=false,aF=new Set(Object.keys(LC));
+const svg=d3.select('#graph').attr('width',W).attr('height',H);
+const defs=svg.append('defs');
+Object.entries(RC).forEach(([t,c])=>{defs.append('marker').attr('id',`a-${t}`).attr('viewBox','0 -5 10 10').attr('refX',30).attr('refY',0).attr('markerWidth',5).attr('markerHeight',5).attr('orient','auto').append('path').attr('d','M0,-3L8,0L0,3').attr('fill',c).attr('opacity',0.5);});
+const glow=defs.append('filter').attr('id','glow');glow.append('feGaussianBlur').attr('stdDeviation','4').attr('result','cb');const fm=glow.append('feMerge');fm.append('feMergeNode').attr('in','cb');fm.append('feMergeNode').attr('in','SourceGraphic');
+
+const g=svg.append('g');
+const zm=d3.zoom().scaleExtent([0.1,4]).on('zoom',e=>g.attr('transform',e.transform));
+svg.call(zm);
+
+const sim=d3.forceSimulation(D.nodes)
+.force('link',d3.forceLink(D.links).id(d=>d.id).distance(d=>{if(d.type==='core')return 150;if(d.type==='structural')return 60;return d.source.layer===d.target.layer?80:130;}))
+.force('charge',d3.forceManyBody().strength(d=>d.layer==='core'?-1200:-180))
+.force('center',d3.forceCenter(W/2,H/2))
+.force('collision',d3.forceCollide().radius(d=>d.layer==='core'?55:24))
+.force('x',d3.forceX(W/2).strength(0.012))
+.force('y',d3.forceY(H/2).strength(0.012));
+
+const lG=g.append('g');
+const lnk=lG.selectAll('line').data(D.links).enter().append('line').attr('class','link')
+.attr('marker-end',d=>`url(#a-${d.type})`).style('stroke',d=>RC[d.type]||'#666')
+.style('stroke-width',d=>d.type==='core'?2.5:d.type==='manages'||d.type==='drives'?1.5:1)
+.style('opacity',d=>d.type==='core'?0.5:0.18);
+
+const llG=g.append('g');
+const ll=llG.selectAll('text').data(D.links).enter().append('text').attr('class','link-label').text(d=>d.relation).style('display','none');
+
+const nG=g.append('g');
+let dragFlag=false;
+const nd=nG.selectAll('g').data(D.nodes).enter().append('g').attr('class','node')
+.call(d3.drag().on('start',(e,d)=>{dragFlag=false;if(!e.active)sim.alphaTarget(0.3).restart();d.fx=d.x;d.fy=d.y;}).on('drag',(e,d)=>{dragFlag=true;d.fx=e.x;d.fy=e.y;}).on('end',(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=null;d.fy=null;}));
+
+nd.filter(d=>d.layer==='core').append('circle').attr('r',d=>gR(d)+10).style('fill','none').style('stroke','#FFD700').style('stroke-width',2).style('stroke-opacity',0.2).style('filter','url(#glow)').style('pointer-events','none');
+nd.append('circle').attr('r',d=>gR(d)+4).style('fill','none').style('stroke',d=>LC[d.layer].color).style('stroke-width',1).style('stroke-opacity',0.12).style('pointer-events','none');
+const mainC=nd.append('circle').attr('r',d=>gR(d)).style('fill',d=>LC[d.layer].color).style('fill-opacity',d=>d.layer==='core'?1:0.82).style('stroke',d=>LC[d.layer].color).style('stroke-opacity',0.3).style('filter',d=>d.layer==='core'?'url(#glow)':'none');
+mainC.on('mouseover',function(e,d){d3.select(this).transition().duration(200).attr('r',gR(d)+4);hiC(d);showTT(e,d);}).on('mousemove',e=>{const t=document.getElementById('tooltip');t.style.left=(e.pageX+12)+'px';t.style.top=(e.pageY-8)+'px';}).on('mouseout',function(e,d){d3.select(this).transition().duration(200).attr('r',gR(d));resetH();document.getElementById('tooltip').style.display='none';});
+nd.on('click',function(e,d){if(!dragFlag){e.stopPropagation();showInfo(e,d);}});
+nd.append('text').attr('dy',d=>gR(d)+14).attr('text-anchor','middle').text(d=>d.name).style('font-size',d=>d.layer==='core'?'12px':'10px').style('font-weight',d=>d.layer==='core'?'700':'500').style('pointer-events','none');
+
+function gR(d){if(d.id==='auo_core')return 30;if(d.layer==='core')return 22;const c=D.links.filter(l=>(typeof l.source==='object'?l.source.id:l.source)===d.id||(typeof l.target==='object'?l.target.id:l.target)===d.id).length;return Math.max(8,Math.min(20,7+c*1));}
+
+sim.on('tick',()=>{lnk.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);ll.attr('x',d=>(d.source.x+d.target.x)/2).attr('y',d=>(d.source.y+d.target.y)/2);nd.attr('transform',d=>`translate(${d.x},${d.y})`);});
+
+function hiC(d){const ci=new Set([d.id]);D.links.forEach(l=>{const s=typeof l.source==='object'?l.source.id:l.source,t=typeof l.target==='object'?l.target.id:l.target;if(s===d.id)ci.add(t);if(t===d.id)ci.add(s);});nd.style('opacity',n=>ci.has(n.id)?1:0.06);lnk.style('opacity',l=>{const s=typeof l.source==='object'?l.source.id:l.source,t=typeof l.target==='object'?l.target.id:l.target;return(s===d.id||t===d.id)?0.8:0.015;});ll.style('display',l=>{const s=typeof l.source==='object'?l.source.id:l.source,t=typeof l.target==='object'?l.target.id:l.target;return(s===d.id||t===d.id)?'block':'none';});}
+
+function resetH(){nd.style('opacity',d=>aF.has(d.layer)?1:0.06);lnk.style('opacity',l=>{const sl=typeof l.source==='object'?l.source.layer:D.nodes.find(n=>n.id===l.source)?.layer,tl=typeof l.target==='object'?l.target.layer:D.nodes.find(n=>n.id===l.target)?.layer;if(aF.has(sl)&&aF.has(tl))return l.type==='core'?0.5:0.18;return 0.015;});ll.style('display',showLL?'block':'none');}
+
+function showTT(e,d){const t=document.getElementById('tooltip');const c=D.links.filter(l=>(typeof l.source==='object'?l.source.id:l.source)===d.id||(typeof l.target==='object'?l.target.id:l.target)===d.id).length;t.innerHTML=`<strong style="color:${LC[d.layer].color}">${d.name}</strong><br><span style="opacity:0.5">${LC[d.layer].name} · ${d.sub} · ${c}连接</span>`;t.style.display='block';t.style.left=(e?e.pageX+12:200)+'px';t.style.top=(e?e.pageY-8:200)+'px';}
+
+function showInfo(e,d){const p=document.getElementById('info-panel');const cs=D.links.filter(l=>(typeof l.source==='object'?l.source.id:l.source)===d.id||(typeof l.target==='object'?l.target.id:l.target)===d.id);const rh=cs.map(l=>{const si=typeof l.source==='object'?l.source.id:l.source,ti=typeof l.target==='object'?l.target.id:l.target;const o=si===d.id?(typeof l.target==='object'?l.target.name:D.nodes.find(n=>n.id===ti)?.name):(typeof l.source==='object'?l.source.name:D.nodes.find(n=>n.id===si)?.name);return`<span class="rel-tag" style="border-left:2px solid ${RC[l.type]||'#666'}">${si===d.id?'→':'←'} ${l.relation} ${o}</span>`;}).join('');
+p.innerHTML=`<h3><span class="tag" style="background:${LC[d.layer].color};color:#fff">${LC[d.layer].icon} ${LC[d.layer].name}</span>${d.name}<span class="close-btn" onclick="document.getElementById('info-panel').classList.remove('active')">✕</span></h3><p><strong>分类:</strong> ${d.sub} | <strong>连接:</strong> ${cs.length}</p><p>${d.description}</p><div class="relations-list">${rh}</div>`;p.classList.add('active');}
+
+function focusNode(id){const d=D.nodes.find(n=>n.id===id);if(!d)return;if(!d.x&&d.x!==0)return;svg.transition().duration(750).call(zm.transform,d3.zoomIdentity.translate(W/2-d.x*1.5,H/2-d.y*1.5).scale(1.5));hiC(d);showInfo(null,d);}
+function searchNode(v){document.querySelectorAll('.entity-item').forEach(i=>{i.style.display=(!v||i.textContent.trim().includes(v))?'flex':'none';});if(v){document.querySelectorAll('.entity-list').forEach(l=>l.classList.add('active'));document.querySelectorAll('.layer-title').forEach(l=>l.classList.add('open'));}}
+function toggleLayer(id){document.getElementById(id+'-list').classList.toggle('active');document.getElementById('lt-'+id).classList.toggle('open');}
+function filterLayer(ly){if(ly==='all'){const aa=aF.size===Object.keys(LC).length;if(aa){aF.clear();document.querySelectorAll('.filter-chip').forEach(c=>c.classList.remove('active'));}else{aF=new Set(Object.keys(LC));document.querySelectorAll('.filter-chip').forEach(c=>c.classList.add('active'));}}else{const ch=document.querySelector(`.filter-chip[data-layer="${ly}"]`);if(aF.has(ly)){aF.delete(ly);ch.classList.remove('active');}else{aF.add(ly);ch.classList.add('active');}const ac=document.querySelector('.filter-chip[data-layer="all"]');if(aF.size===Object.keys(LC).length)ac.classList.add('active');else ac.classList.remove('active');}resetH();}
+function resetGraph(){svg.transition().duration(750).call(zm.transform,d3.zoomIdentity);aF=new Set(Object.keys(LC));document.querySelectorAll('.filter-chip').forEach(c=>c.classList.add('active'));resetH();document.getElementById('info-panel').classList.remove('active');}
+let isR=true;
+function togglePhysics(){const b=document.getElementById('physics-btn');if(isR){sim.stop();b.textContent='▶ 力场';}else{sim.restart();b.textContent='⏸ 力场';}isR=!isR;}
+function toggleLabels(){showLL=!showLL;ll.style('display',showLL?'block':'none');document.getElementById('label-btn').classList.toggle('active',showLL);}
+function exportData(){const d={meta:{title:'智能体城市本体模型图谱 Agentic Urban Ontology',version:'4.0',model:'AEI (Agent-Environment-Interaction)',layers:LC,generated:new Date().toISOString()},nodes:D.nodes.map(n=>({id:n.id,name:n.name,layer:n.layer,sub:n.sub,description:n.description})),links:D.links.map(l=>({source:typeof l.source==='object'?l.source.id:l.source,target:typeof l.target==='object'?l.target.id:l.target,relation:l.relation,type:l.type}))};const b=new Blob([JSON.stringify(d,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='agentic_urban_ontology_v4.0.json';a.click();}
+
+renderSidebar();renderFilter();
+svg.call(zm.transform,d3.zoomIdentity.translate(W*0.05,H*0.05).scale(0.6));
+</script>
+</body>
+</html>
